@@ -4,6 +4,8 @@ import { Layout } from './components/Layout';
 import { Spinner } from './components/ui/spinner';
 import { useMe } from './lib/queries';
 import { BrainPage } from './pages/Brain';
+import { ConnectionsPage } from './pages/Connections';
+import { ConsentPage } from './pages/Consent';
 import { FeedPage } from './pages/Feed';
 import { LoginPage } from './pages/Login';
 import { OverviewPage } from './pages/Overview';
@@ -46,6 +48,9 @@ export function App() {
     );
   }
 
+  // An app (Claude) asking to connect: a page of its own, outside the app shell.
+  if (location.pathname === '/oauth/consent') return <ConsentPage />;
+
   // Animate between sections, not between filter changes inside one.
   const section = location.pathname.split('/').slice(0, 3).join('/');
 
@@ -59,6 +64,7 @@ export function App() {
           <Route path="/people" element={<Page><PeoplePage /></Page>} />
           <Route path="/people/:id" element={<Page><PersonPage /></Page>} />
           <Route path="/syncs" element={<Page><SyncsPage /></Page>} />
+          <Route path="/connections" element={<Page><ConnectionsPage /></Page>} />
           <Route path="/brain" element={user.role === 'admin' ? <Page><BrainPage /></Page> : <Navigate to="/" replace />} />
           <Route path="/team" element={user.role === 'admin' ? <Page><TeamPage /></Page> : <Navigate to="/" replace />} />
           <Route path="/login" element={<Navigate to="/" replace />} />

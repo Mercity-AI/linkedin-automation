@@ -3,9 +3,8 @@ import { z } from 'zod';
 import { requireAdmin } from '../auth.ts';
 import { db, nowIso } from '../db.ts';
 
-/** The Brain: what Pulse knows about Mercity. Admins write it; later, reply drafting reads it. */
+/** The Brain: what Pulse knows about Mercity. Admins write it; everyone (and their MCP clients drafting replies) can read it. */
 export const brainRouter = Router();
-brainRouter.use(requireAdmin);
 
 const serialize = (e: any) => ({
   id: e.id,
@@ -28,7 +27,7 @@ brainRouter.get('/', (_req, res) => res.json({ entries: list() }));
 
 const entry = z.object({ title: z.string().trim().min(1).max(120), body: z.string().max(20_000).default('') });
 
-brainRouter.post('/', (req, res) => {
+brainRouter.post('/', requireAdmin, (req, res) => {
   const body = entry.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: 'Give the entry a title.' });
   const { n } = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS n FROM brain_entries').get() as { n: number };
@@ -41,7 +40,7 @@ brainRouter.post('/', (req, res) => {
   res.status(201).json({ entries: list() });
 });
 
-brainRouter.patch('/:id', (req, res) => {
+brainRouter.patch('/:id', requireAdmin, (req, res) => {
   const body = entry.partial().safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: 'Invalid entry' });
   const info = db
@@ -51,7 +50,7 @@ brainRouter.patch('/:id', (req, res) => {
   res.json({ entries: list() });
 });
 
-brainRouter.delete('/:id', (req, res) => {
+brainRouter.delete('/:id', requireAdmin, (req, res) => {
   db.prepare('DELETE FROM brain_entries WHERE id = ?').run(Number(req.params.id));
   res.json({ entries: list() });
 });

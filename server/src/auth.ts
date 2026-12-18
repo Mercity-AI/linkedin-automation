@@ -19,11 +19,19 @@ export interface User {
   last_login_at: string | null;
 }
 
+/** The connected app a request came from (an MCP client or a script), when it used a token instead of a session. */
+export interface Via {
+  connectionId: number;
+  /** How Pulse shows it: "Claude", "Claude Code"… */
+  name: string;
+}
+
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       user?: User;
+      via?: Via;
     }
   }
 }
@@ -40,7 +48,7 @@ export function generatePassword() {
   return [chars.slice(0, 5), chars.slice(5, 10), chars.slice(10, 15)].map((g) => g.join('')).join('-');
 }
 
-const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
+export const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 
 export function findUserByEmail(email: string) {
   return db.prepare(`SELECT ${USER_COLUMNS}, password_hash FROM users WHERE email = ?`).get(email) as
@@ -84,7 +92,49 @@ export function revokeSessions(userId: number) {
   db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
 }
 
+/**
+ * A bearer token from a connected app: an OAuth access token (from the Claude connector flow) or a personal
+ * token made on the Connections page. Returns the user and the app, or null if the token isn't valid.
+ */
+export function userForToken(token: string): { user: User; via: Via; scopes: string[]; expiresAt: string | null; resource: string | null } | null {
+  const row = db
+    .prepare(
+      `SELECT u.${USER_COLUMNS.split(', ').join(', u.')}, t.scopes AS t_scopes, t.expires_at AS t_expires, t.resource AS t_resource,
+              c.id AS c_id, c.name AS c_name, c.last_used_at AS c_used
+       FROM api_tokens t JOIN connections c ON c.id = t.connection_id JOIN users u ON u.id = c.user_id
+       WHERE t.token_hash = ? AND t.kind IN ('access','personal') AND (t.expires_at IS NULL OR t.expires_at > ?) AND u.active = 1`,
+    )
+    .get(sha256(token), nowIso()) as (User & { t_scopes: string | null; t_expires: string | null; t_resource: string | null; c_id: number; c_name: string; c_used: string | null }) | undefined;
+  if (!row) return null;
+  // Note use at most once a minute, so busy clients don't write on every call.
+  if (!row.c_used || Date.now() - Date.parse(row.c_used) > 60_000) {
+    db.prepare('UPDATE connections SET last_used_at = ? WHERE id = ?').run(nowIso(), row.c_id);
+  }
+  const { t_scopes, t_expires, t_resource, c_id, c_name, c_used: _used, ...user } = row;
+  return {
+    user: user as User,
+    via: { connectionId: c_id, name: c_name },
+    scopes: t_scopes ? t_scopes.split(' ').filter(Boolean) : [],
+    expiresAt: t_expires,
+    resource: t_resource,
+  };
+}
+
+export const bearerToken = (req: Request) => {
+  const m = req.headers.authorization?.match(/^Bearer\s+(\S+)$/i);
+  return m ? m[1] : null;
+};
+
 export function attachUser(req: Request, _res: Response, next: NextFunction) {
+  const bearer = bearerToken(req);
+  if (bearer) {
+    const found = userForToken(bearer);
+    if (found) {
+      req.user = found.user;
+      req.via = found.via;
+    }
+    return next();
+  }
   const token = req.cookies?.[SESSION_COOKIE];
   if (token) {
     const row = db
@@ -101,6 +151,12 @@ export function attachUser(req: Request, _res: Response, next: NextFunction) {
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
   if (!req.user) return res.status(401).json({ error: 'Not signed in' });
+  next();
+}
+
+/** Account-level changes (teammates, passwords) need a teammate signed in to Pulse, not a connected app's token. */
+export function requireSession(req: Request, res: Response, next: NextFunction) {
+  if (req.via) return res.status(403).json({ error: 'Do this from Pulse itself, not through a connected app.' });
   next();
 }
 

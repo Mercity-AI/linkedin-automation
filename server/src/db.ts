@@ -246,6 +246,55 @@ const migrations: string[] = [
   INSERT INTO settings (key, value) VALUES ('pull_rules', '{"includeDisqualified":false,"onlyOwnedCompanies":true,"tiers":["A","B"]}')
   ON CONFLICT (key) DO UPDATE SET value = excluded.value;
   `,
+  `
+  -- Post text as LinkedIn shows it: JSON segments parsed from post_text_html (see richtext.ts).
+  ALTER TABLE posts ADD COLUMN rich TEXT;
+
+  -- The app that did it through the MCP ("Claude", "Claude Code"…); NULL when done in Pulse itself.
+  ALTER TABLE activities ADD COLUMN via TEXT;
+  ALTER TABLE reply_drafts ADD COLUMN via TEXT;
+
+  -- Apps connected to Pulse through the MCP (or the REST API): OAuth clients and personal tokens.
+  CREATE TABLE oauth_clients (
+    client_id   TEXT PRIMARY KEY,
+    info        TEXT NOT NULL,   -- JSON: the registered client (RFC 7591)
+    created_at  TEXT NOT NULL DEFAULT ${NOW}
+  );
+
+  CREATE TABLE oauth_codes (
+    code_hash     TEXT PRIMARY KEY,
+    client_id     TEXT NOT NULL REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    challenge     TEXT NOT NULL,
+    redirect_uri  TEXT NOT NULL,
+    scopes        TEXT,
+    resource      TEXT,
+    expires_at    TEXT NOT NULL
+  );
+
+  -- One per teammate per app: an OAuth grant, or a personal token made on the Connections page.
+  CREATE TABLE connections (
+    id            INTEGER PRIMARY KEY,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind          TEXT NOT NULL CHECK (kind IN ('oauth','token')),
+    client_id     TEXT REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+    name          TEXT NOT NULL,   -- shown on what it does: "via Claude"
+    token_hint    TEXT,            -- last characters of a personal token
+    created_at    TEXT NOT NULL DEFAULT ${NOW},
+    last_used_at  TEXT
+  );
+  CREATE INDEX connections_user ON connections(user_id);
+
+  CREATE TABLE api_tokens (
+    token_hash     TEXT PRIMARY KEY,
+    connection_id  INTEGER NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+    kind           TEXT NOT NULL CHECK (kind IN ('access','refresh','personal')),
+    scopes         TEXT,
+    resource       TEXT,
+    expires_at     TEXT             -- NULL: until revoked (personal tokens)
+  );
+  CREATE INDEX api_tokens_connection ON api_tokens(connection_id);
+  `,
 ];
 
 function migrate() {

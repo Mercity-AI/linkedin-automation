@@ -5,6 +5,7 @@ import { ActivityChart } from '@/components/ActivityChart';
 import { PullButton } from '@/components/dialogs';
 import { ReplyComposer } from '@/components/touches';
 import { PageBody, PageHeader } from '@/components/Layout';
+import { PullHealthBanner } from '@/components/PullHealth';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/menu';
 import { Avatar, Empty, Segmented, Skeleton } from '@/components/ui/misc';
@@ -122,6 +123,8 @@ export function OverviewPage() {
           </>
         }
       />
+
+      <PullHealthBanner />
 
       {/* KPI strip: one divided container */}
       <div className="grid grid-cols-2 divide-line overflow-hidden rounded-2xl border border-line bg-surface [&>*]:border-line max-md:[&>*:nth-child(n+3)]:border-t md:grid-cols-4 md:divide-x [&>*:nth-child(2n)]:border-l md:[&>*:nth-child(2n)]:border-l-0">

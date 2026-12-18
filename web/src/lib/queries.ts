@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api, qs, type Activity, type BrainEntry, type Company, type PullMode, type PullRules, type PullSummary, type NotionConnection, type NotionStatus, type NotionSyncResult, type Colleague, type Contact, type Overview, type Post, type PostStatus, type SyncHistoryItem, type SyncRun, type TeamMember, type User } from './api';
+import { api, qs, type Activity, type BrainEntry, type Company, type PullMode, type PullRules, type PullSummary, type NotionConnection, type NotionStatus, type NotionSyncResult, type Colleague, type Contact, type Overview, type Post, type PostStatus, type SyncHistoryItem, type SyncRun, type TeamMember, type User, type PullHealth, type Connection, type ConsentRequest } from './api';
 
 export const keys = {
   me: ['me'] as const,
@@ -15,7 +15,7 @@ export const keys = {
 
 /** Everything derived from posts/contacts — refreshed after a sync lands or an assignment changes. */
 export function invalidateData(qc: QueryClient) {
-  for (const k of [['contacts'], ['contact'], ['posts'], ['overview'], ['syncs'], ['team']]) qc.invalidateQueries({ queryKey: k });
+  for (const k of [['contacts'], ['contact'], ['posts'], ['overview'], ['syncs'], ['team'], ['pull-health']]) qc.invalidateQueries({ queryKey: k });
 }
 
 const showError = (e: Error) => toast.error(e.message);
@@ -110,7 +110,11 @@ export function useUpdateCompany() {
       qc.invalidateQueries({ queryKey: ['accounts'] });
       qc.invalidateQueries({ queryKey: ['pull-summary'] });
     },
-    onError: showError,
+    onError: (e) => {
+      // A refused pull is recorded as a failed run, so the Pulls page and the warning banner change too.
+      invalidateData(qc);
+      showError(e);
+    },
   });
 }
 
@@ -145,7 +149,10 @@ export function useStartSync() {
       qc.invalidateQueries({ queryKey: keys.active });
       invalidateData(qc);
     },
-    onError: showError,
+    onError: (e) => {
+      invalidateData(qc);
+      showError(e);
+    },
   });
 }
 
@@ -274,6 +281,10 @@ export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: ()
 export const useSyncs = () =>
   useQuery({ queryKey: keys.syncs, queryFn: () => api.get<{ runs: SyncRun[] }>('/syncs?limit=100').then((r) => r.runs) });
 
+/** Are pulls working? Shared by the warning banner on Overview, Feed and Pulls. */
+export const usePullHealth = () =>
+  useQuery({ queryKey: ['pull-health'], queryFn: () => api.get<PullHealth>('/syncs/health'), refetchInterval: 5 * 60_000 });
+
 export interface ActiveSync {
   id: number;
   kind: 'posts' | 'profile';
@@ -390,3 +401,27 @@ export function useSetNotionHours() {
     onError: showError,
   });
 }
+
+// --- Connected apps (MCP) -----------------------------------------------------
+
+export const useConnections = () =>
+  useQuery({ queryKey: ['connections'], queryFn: () => api.get<{ mcpUrl: string; connections: Connection[] }>('/connections') });
+
+export function useCreateToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.post<{ token: string; connection: Connection; mcpUrl: string }>('/connections', { name }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['connections'] }),
+  });
+}
+
+export function useDeleteConnection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.del<{ connections: Connection[] }>(`/connections/${id}`),
+    onSuccess: (r) => qc.setQueryData(['connections'], (old: { mcpUrl: string } | undefined) => (old ? { ...old, connections: r.connections } : old)),
+  });
+}
+
+export const useConsentRequest = (id: string | null) =>
+  useQuery({ queryKey: ['oauth-request', id], queryFn: () => api.get<ConsentRequest>(`/oauth/requests/${id}`), enabled: !!id, retry: false });

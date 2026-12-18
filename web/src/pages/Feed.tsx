@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { SearchInput, useOwnerOptions, useParamState } from '@/components/filters';
 import { PageBody, PageHeader } from '@/components/Layout';
+import { PullHealthBanner } from '@/components/PullHealth';
 import { PostCard, PostCardSkeleton } from '@/components/PostCard';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/menu';
@@ -64,10 +65,12 @@ export function FeedPage() {
           posts.isLoading
             ? 'Loading posts…'
             : total
-              ? `${fmtNumber(total)} ${total === 1 ? 'post' : 'posts'}${filtered ? ' match these filters' : ' from people assigned to you'}`
+              ? `${fmtNumber(total)} ${total === 1 ? 'post' : 'posts'}${filtered ? (total === 1 ? ' matches these filters' : ' match these filters') : ' from people assigned to you'}`
               : 'Nothing here yet'
         }
       />
+
+      <PullHealthBanner />
 
       <div className="sticky top-12 z-20 -mx-4 mb-5 flex flex-wrap items-center gap-2 border-b border-line bg-bg/90 px-4 py-2.5 backdrop-blur sm:-mx-8 sm:px-8 lg:top-0">
         <SearchInput value={q} onChange={setQ} placeholder="Search posts and people" className="w-full sm:w-64" />

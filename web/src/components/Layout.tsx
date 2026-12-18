@@ -1,6 +1,6 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useQueryClient } from '@tanstack/react-query';
-import { Brain, Check, ChevronsUpDown, History, KeyRound, LayoutGrid, ListTodo, LogOut, Menu as MenuIcon, Monitor, Moon, Newspaper, Search, Sun, UserCog, Users } from 'lucide-react';
+import { Brain, Check, ChevronsUpDown, History, KeyRound, LayoutGrid, ListTodo, LogOut, Menu as MenuIcon, Monitor, Moon, Newspaper, Plug, Search, Sun, UserCog, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -235,6 +235,7 @@ function SidebarContent({ user }: { user: User }) {
         <NavItem to="/list" icon={<ListTodo />} label="Reply list" count={overview?.kpis.listTodo} />
         <NavItem to="/people" icon={<Users />} label="People" />
         <NavItem to="/syncs" icon={<History />} label="Pulls" />
+        <NavItem to="/connections" icon={<Plug />} label="Connections" />
         {user.role === 'admin' && (
           <>
             {/* Admin tools sit apart from day-to-day work. */}

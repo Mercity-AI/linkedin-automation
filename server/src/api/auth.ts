@@ -8,6 +8,7 @@ import {
   hashPassword,
   publicUser,
   requireAuth,
+  requireSession,
   verifyPassword,
 } from '../auth.ts';
 
@@ -43,7 +44,7 @@ authRouter.get('/me', (req, res) => {
   res.json({ user: req.user ? publicUser(req.user) : null });
 });
 
-authRouter.post('/password', requireAuth, (req, res) => {
+authRouter.post('/password', requireAuth, requireSession, (req, res) => {
   const body = z.object({ current: z.string().min(1), next: z.string().min(10) }).safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: 'New password must be at least 10 characters.' });
   const user = findUserByEmail(req.user!.email)!;

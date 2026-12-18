@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db, nowIso, parseJson } from '../db.ts';
 import { requestNotionSync } from '../notion.ts';
+import type { RichSeg } from '../richtext.ts';
+import { serializeActivity } from './contacts.ts';
 
 export const postsRouter = Router();
 
@@ -13,8 +15,8 @@ export const POST_SELECT = `
          c.slug AS c_slug, c.name AS c_name, c.headline AS c_headline, c.avatar_url AS c_avatar,
          c.role AS c_role, c.company AS c_company,
          c.eff_owner_id AS c_owner_id, o.name AS c_owner_name,
-         rl.added_at AS in_list_at, d.body AS draft_body, d.touch_type AS draft_type,
-         (SELECT json_object('id', a.id, 'type', a.touch_type, 'notes', a.notes, 'by', au.name, 'at', a.occurred_at, 'inNotion', a.notion_id IS NOT NULL)
+         p.rich, rl.added_at AS in_list_at, d.body AS draft_body, d.touch_type AS draft_type, d.via AS draft_via,
+         (SELECT json_object('id', a.id, 'type', a.touch_type, 'notes', a.notes, 'by', au.name, 'at', a.occurred_at, 'inNotion', a.notion_id IS NOT NULL, 'via', a.via)
             FROM activities a LEFT JOIN users au ON au.id = a.user_id
            WHERE a.post_id = p.id ORDER BY a.occurred_at DESC LIMIT 1) AS last_touch
   FROM posts p
@@ -51,6 +53,8 @@ export function serializePost(p: any) {
     },
     title: p.title,
     text: p.text,
+    /** The text as LinkedIn shows it (line breaks, mentions, hashtags, links); null for older records without HTML. */
+    rich: parseJson(p.rich, null) as RichSeg[] | null,
     postedAt: p.posted_at,
     likes: p.num_likes,
     comments: p.num_comments,
@@ -65,8 +69,19 @@ export function serializePost(p: any) {
     firstSeenAt: p.first_seen_at,
     inList: !!p.in_list_at,
     /** The viewer's unsent reply to this post. */
-    draft: p.draft_body ? { body: p.draft_body as string, touchType: (p.draft_type as string) ?? 'Comment' } : null,
-    lastTouch: parseJson(p.last_touch, null) as { id: number; type: string; notes: string | null; by: string | null; at: string; inNotion: number } | null,
+    draft: p.draft_body
+      ? { body: p.draft_body as string, touchType: (p.draft_type as string) ?? 'Comment', via: (p.draft_via as string | null) ?? null }
+      : null,
+    lastTouch: parseJson(p.last_touch, null) as {
+      id: number;
+      type: string;
+      notes: string | null;
+      by: string | null;
+      at: string;
+      inNotion: number;
+      /** The connected app that logged it ("Claude"), or null if logged in Pulse. */
+      via: string | null;
+    } | null,
     contact: {
       id: p.contact_id,
       slug: p.c_slug,
@@ -128,6 +143,21 @@ postsRouter.get('/', (req, res) => {
   res.json({ posts: rows.map(serializePost), total, offset, limit });
 });
 
+/** One post with every touch logged on it. */
+postsRouter.get('/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const post = getPost(id, req.user!.id);
+  if (!post) return res.status(404).json({ error: 'Not found' });
+  const touches = (db
+    .prepare(
+      `SELECT a.*, u.name AS user_name, p.url AS post_url FROM activities a
+       LEFT JOIN users u ON u.id = a.user_id LEFT JOIN posts p ON p.id = a.post_id
+       WHERE a.post_id = ? ORDER BY a.occurred_at DESC, a.id DESC`,
+    )
+    .all(id) as any[]).map(serializeActivity);
+  res.json({ post, touches });
+});
+
 postsRouter.patch('/:id', (req, res) => {
   const body = z.object({ status: z.enum(['open', 'replied', 'skipped']) }).safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: 'Invalid status' });
@@ -157,10 +187,10 @@ postsRouter.post('/:id/log', (req, res) => {
   const activityId = db.transaction(() => {
     const { id: activityId } = db
       .prepare(
-        `INSERT INTO activities (contact_id, post_id, user_id, channel, touch_type, outcome, notes, occurred_at)
-         VALUES (?, ?, ?, 'LinkedIn', ?, 'Sent', ?, ?) RETURNING id`,
+        `INSERT INTO activities (contact_id, post_id, user_id, channel, touch_type, outcome, notes, occurred_at, via)
+         VALUES (?, ?, ?, 'LinkedIn', ?, 'Sent', ?, ?, ?) RETURNING id`,
       )
-      .get(post.contact_id, id, req.user!.id, body.data.touchType, body.data.notes || null, now) as { id: number };
+      .get(post.contact_id, id, req.user!.id, body.data.touchType, body.data.notes || null, now, req.via?.name ?? null) as { id: number };
     db.prepare("UPDATE posts SET status = 'replied', handled_by = ?, handled_at = ? WHERE id = ?").run(req.user!.id, now, id);
     db.prepare('DELETE FROM reply_drafts WHERE user_id = ? AND post_id = ?').run(req.user!.id, id);
     return activityId;
@@ -179,9 +209,9 @@ postsRouter.put('/:id/draft', (req, res) => {
   if (!db.prepare('SELECT 1 FROM posts WHERE id = ?').get(id)) return res.status(404).json({ error: 'Not found' });
   if (body.data.body.trim()) {
     db.prepare(
-      `INSERT INTO reply_drafts (user_id, post_id, body, touch_type, updated_at) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, post_id) DO UPDATE SET body = excluded.body, touch_type = excluded.touch_type, updated_at = excluded.updated_at`,
-    ).run(req.user!.id, id, body.data.body, body.data.touchType, nowIso());
+      `INSERT INTO reply_drafts (user_id, post_id, body, touch_type, updated_at, via) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, post_id) DO UPDATE SET body = excluded.body, touch_type = excluded.touch_type, updated_at = excluded.updated_at, via = excluded.via`,
+    ).run(req.user!.id, id, body.data.body, body.data.touchType, nowIso(), req.via?.name ?? null);
   } else {
     db.prepare('DELETE FROM reply_drafts WHERE user_id = ? AND post_id = ?').run(req.user!.id, id);
   }

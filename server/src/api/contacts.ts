@@ -40,6 +40,8 @@ export function serializeActivity(a: any) {
     postUrl: a.post_url ?? null,
     source: a.source as 'pulse' | 'notion',
     notionUrl: notionUrl(a.notion_id),
+    /** The connected app that logged it ("Claude"), or null if logged in Pulse or Notion. */
+    via: (a.via as string | null) ?? null,
   };
 }
 
@@ -324,10 +326,10 @@ contactsRouter.post('/:id/activities', (req, res) => {
   const occurred = body.data.occurredAt ? new Date(body.data.occurredAt).toISOString() : new Date().toISOString();
   const { id: activityId } = db
     .prepare(
-      `INSERT INTO activities (contact_id, user_id, channel, touch_type, outcome, notes, occurred_at)
-       VALUES (?, ?, 'LinkedIn', ?, ?, ?, ?) RETURNING id`,
+      `INSERT INTO activities (contact_id, user_id, channel, touch_type, outcome, notes, occurred_at, via)
+       VALUES (?, ?, 'LinkedIn', ?, ?, ?, ?, ?) RETURNING id`,
     )
-    .get(id, req.user!.id, body.data.touchType, body.data.outcome, body.data.notes || null, occurred) as { id: number };
+    .get(id, req.user!.id, body.data.touchType, body.data.outcome, body.data.notes || null, occurred, req.via?.name ?? null) as { id: number };
   // A recorded acceptance means we're connected now.
   if (body.data.touchType === 'Connect Request') {
     db.prepare(

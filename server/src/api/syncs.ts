@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.ts';
+import { pullHealth } from '../sync.ts';
 
 export const syncsRouter = Router();
 
@@ -44,6 +45,9 @@ syncsRouter.get('/', (req, res) => {
     })),
   });
 });
+
+/** Are pulls working? Drives the warning banner and the MCP status. */
+syncsRouter.get('/health', (_req, res) => res.json(pullHealth()));
 
 /** Cheap endpoint the UI polls while something is running. */
 syncsRouter.get('/active', (_req, res) => {

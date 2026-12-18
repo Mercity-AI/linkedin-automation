@@ -22,13 +22,14 @@ import {
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import type { Post, PostMedia } from '@/lib/api';
+import type { Post, PostMedia, RichSeg } from '@/lib/api';
 import { useSetPostStatus, useToggleList } from '@/lib/queries';
 import { cn, fmtCompact, fmtDateTime, fmtNumber, fmtWhen, humanizeSlug } from '@/lib/utils';
 import { Button } from './ui/button';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Tooltip } from './ui/menu';
 import { Avatar, Pill } from './ui/misc';
 import { LoggedReply, ReplyComposer, useSendReply } from './touches';
+import { ViaBadge } from './via';
 
 const URL_RE = /(https?:\/\/[^\s)]+)/g;
 
@@ -49,19 +50,54 @@ function Linkified({ text }: { text: string }) {
   );
 }
 
+const shortUrl = (href: string, text: string) => {
+  const shown = /^https?:\/\//.test(text.trim()) ? text.trim() : href;
+  return shown.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+};
+
+/** Post text the way LinkedIn shows it: its line breaks, bold runs, and @mentions, hashtags and links in blue. */
+function RichText({ segs }: { segs: RichSeg[] }) {
+  return (
+    <>
+      {segs.map((s, i) => {
+        if (!s.href) return s.b ? <strong key={i} className="font-semibold">{s.t}</strong> : <Fragment key={i}>{s.t}</Fragment>;
+        return (
+          <a
+            key={i}
+            href={s.href}
+            target="_blank"
+            rel="noreferrer"
+            className={cn('text-accent hover:underline', (s.k === 'mention' || s.k === 'hashtag' || s.b) && 'font-semibold')}
+          >
+            {s.k === 'link' ? shortUrl(s.href, s.t) : s.t}
+          </a>
+        );
+      })}
+    </>
+  );
+}
+
 /** Text clamped to N lines with an inline "more" toggle that only appears when needed. */
-function Clamped({ text, lines = 6, className }: { text: string; lines?: number; className?: string }) {
+function Clamped({ text, rich, lines = 6, className }: { text: string; rich?: RichSeg[] | null; lines?: number; className?: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);
   const [overflows, setOverflows] = useState(false);
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && !open) setOverflows(el.scrollHeight > el.clientHeight + 2);
-  }, [text, open]);
+  }, [text, rich, open]);
   return (
     <div className={className}>
-      <p ref={ref} className="post-copy" style={open ? undefined : { display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-        <Linkified text={text} />
+      <p
+        ref={ref}
+        className="post-copy"
+        style={{
+          // LinkedIn keeps authors' spacing (indented bullets); flattened text doesn't need it.
+          ...(rich?.length ? { whiteSpace: 'pre-wrap' } : {}),
+          ...(open ? {} : { display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical', overflow: 'hidden' }),
+        }}
+      >
+        {rich?.length ? <RichText segs={rich} /> : <Linkified text={text} />}
       </p>
       {overflows && (
         <button onClick={() => setOpen((o) => !o)} className="mt-1 text-[13px] font-medium text-ink-3 transition-colors hover:text-ink">
@@ -392,9 +428,9 @@ export function PostCard({ post, showPerson = true, footerExtra }: { post: Post;
         </div>
       </header>
 
-      {post.text && <Clamped text={post.text} className="mt-3 text-sm leading-[1.6] text-ink" />}
+      {post.text && <Clamped text={post.text} rich={post.rich} className="mt-3 text-sm leading-[1.6] text-ink" />}
 
-      {post.kind === 'quote' && post.original && (
+      {post.original && (
         <div className="mt-3 rounded-xl border border-line p-3 transition-colors hover:border-line-strong">
           <a href={post.original.url ?? post.url} target="_blank" rel="noreferrer" className="block px-1">
             <div className="flex items-center gap-2 text-[13px]">
@@ -404,16 +440,14 @@ export function PostCard({ post, showPerson = true, footerExtra }: { post: Post;
               </span>
               {post.original.date && <span className="text-ink-3">· {fmtWhen(post.original.date)}</span>}
             </div>
-            {post.original.text && (
-              <p className="post-copy mt-1.5 line-clamp-4 text-[13px] leading-relaxed text-ink-2">{post.original.text}</p>
-            )}
+            {post.original.text && <p className="mt-1.5 line-clamp-4 text-[13px] leading-relaxed text-ink-2">{post.original.text}</p>}
           </a>
           {post.article && <ArticleCard article={post.article} url={post.original.url ?? post.url} />}
           <Media media={post.media} postUrl={post.original.url ?? post.url} />
         </div>
       )}
 
-      {!(post.kind === 'quote' && post.original) && (
+      {!post.original && (
         <>
           {post.article && <ArticleCard article={post.article} url={post.url} />}
           <Media media={post.media} postUrl={post.url} />
@@ -450,7 +484,10 @@ export function PostCard({ post, showPerson = true, footerExtra }: { post: Post;
           onClick={() => setLogging(true)}
           className="mt-3 block w-full rounded-xl border border-dashed border-line-strong px-3 py-2 text-left text-[13px] transition-colors hover:bg-surface-2/60"
         >
-          <span className="text-xs font-medium text-ink-3">Your draft {post.draft.touchType === 'DM' ? 'message' : 'reply'} · click to edit</span>
+          <span className="flex items-center gap-1.5 text-xs font-medium text-ink-3">
+            Your draft {post.draft.touchType === 'DM' ? 'message' : 'reply'} · click to edit
+            <ViaBadge via={post.draft.via} verb="Drafted" className="ml-auto" />
+          </span>
           <span className="post-copy mt-0.5 line-clamp-3 block text-ink-2">{post.draft.body}</span>
         </button>
       )}

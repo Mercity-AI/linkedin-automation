@@ -12,6 +12,36 @@ const load = (id: number) =>
     .prepare('SELECT a.*, u.name AS user_name, p.url AS post_url FROM activities a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN posts p ON p.id = a.post_id WHERE a.id = ?')
     .get(id) as any;
 
+/** The team's touches, newest first. ?contact=, ?user= (id or 'me'), ?since=YYYY-MM-DD, ?limit= */
+activitiesRouter.get('/', (req, res) => {
+  const where: string[] = [];
+  const params: Record<string, unknown> = {};
+  if (req.query.contact && /^\d+$/.test(String(req.query.contact))) {
+    where.push('a.contact_id = @contact');
+    params.contact = Number(req.query.contact);
+  }
+  const user = req.query.user === 'me' ? req.user!.id : /^\d+$/.test(String(req.query.user ?? '')) ? Number(req.query.user) : null;
+  if (user) {
+    where.push('a.user_id = @user');
+    params.user = user;
+  }
+  if (typeof req.query.since === 'string' && /^\d{4}-\d{2}-\d{2}/.test(req.query.since)) {
+    where.push('a.occurred_at >= @since');
+    params.since = req.query.since;
+  }
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+  const rows = db
+    .prepare(
+      `SELECT a.*, u.name AS user_name, p.url AS post_url, c.name AS person_name, c.slug AS person_slug FROM activities a
+       LEFT JOIN users u ON u.id = a.user_id LEFT JOIN posts p ON p.id = a.post_id JOIN contacts c ON c.id = a.contact_id
+       ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY a.occurred_at DESC, a.id DESC LIMIT @limit`,
+    )
+    .all({ ...params, limit }) as any[];
+  res.json({
+    activities: rows.map((a) => ({ ...serializeActivity(a), person: { id: a.contact_id, name: a.person_name ?? a.person_slug } })),
+  });
+});
+
 activitiesRouter.patch('/:id', async (req, res) => {
   const body = z
     .object({

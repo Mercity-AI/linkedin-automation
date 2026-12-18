@@ -10,6 +10,7 @@ import { ConfirmDialog, Dialog, DialogContent } from './ui/dialog';
 import { Field, Input, Textarea } from './ui/input';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Tooltip } from './ui/menu';
 import { Avatar, Pill, Segmented } from './ui/misc';
+import { AppMark, ViaBadge } from './via';
 
 /** Touch types mirror the Notion ABM CRM "Activities" database. */
 export const TOUCH_META: Record<string, { label: string; icon: ReactNode }> = {
@@ -269,12 +270,18 @@ function TimelineItem({ a }: { a: Activity }) {
     <li className="group relative flex gap-3 pb-5 last:pb-0">
       <span className="relative z-10 grid size-7 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink-3 [&_svg]:size-3.5">
         {meta?.icon ?? <Sparkles />}
+        {a.via && (
+          <span className="absolute -bottom-0.5 -right-0.5 grid size-3.5 place-items-center rounded-full bg-surface ring-1 ring-line [&_svg]:!size-2.5">
+            <AppMark via={a.via} />
+          </span>
+        )}
       </span>
       <div className="min-w-0 flex-1 pt-0.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
           <span className="font-medium">{meta?.label ?? a.title ?? 'Touch'}</span>
           {a.outcome && a.outcome !== 'Sent' && <Pill tone={outcomeTone[a.outcome] ?? 'neutral'}>{a.outcome === 'Connected' ? 'Accepted' : a.outcome}</Pill>}
           {a.channel && a.channel !== 'LinkedIn' && <Pill>{a.channel}</Pill>}
+          <ViaBadge via={a.via} />
           {!editing && (
             <span className="ml-auto flex gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
               <Tooltip content="Edit note">
@@ -381,11 +388,14 @@ export function LoggedReply({ post }: { post: Post }) {
   return (
     <div className="mt-3 rounded-xl bg-positive-soft/50 py-2 pl-3 pr-1.5 text-[13px]">
       <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1 text-xs font-medium text-positive">
-          {t.by ?? 'We'} {what} ·{' '}
-          <Tooltip content={fmtDateTime(t.at)}>
-            <span>{fmtWhen(t.at)}</span>
-          </Tooltip>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-xs font-medium text-positive">
+            {t.by ?? 'We'} {what} ·{' '}
+            <Tooltip content={fmtDateTime(t.at)}>
+              <span>{fmtWhen(t.at)}</span>
+            </Tooltip>
+          </span>
+          <ViaBadge via={t.via} />
         </div>
         <Menu>
           <MenuTrigger asChild>

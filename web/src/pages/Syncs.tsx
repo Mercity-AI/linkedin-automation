@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { PullButton } from '@/components/dialogs';
 import { AutoPullControls, describeSchedule, nextRunText } from '@/components/schedule';
 import { PageBody, PageHeader } from '@/components/Layout';
+import { PullHealthBanner } from '@/components/PullHealth';
 import { Tooltip } from '@/components/ui/menu';
 import { Avatar, Empty, Pill, Skeleton } from '@/components/ui/misc';
 import { Spinner } from '@/components/ui/spinner';
@@ -99,12 +100,13 @@ function RunRow({ run }: { run: SyncRun }) {
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-xs text-ink-4">Snapshot {run.snapshotId}</p>
+              <p className="mt-2 text-xs text-ink-4">{run.snapshotId ? `Snapshot ${run.snapshotId}` : 'Bright Data refused to start this pull, so nothing was billed.'}</p>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
       {!open && notes > 0 && run.contactCount === 1 && <p className="-mt-1.5 pb-3 pl-[88px] pr-5 text-xs text-ink-3">{run.contacts[0].note}</p>}
+      {!open && run.status === 'failed' && run.error && <p className="-mt-1.5 line-clamp-2 pb-3 pl-[88px] pr-5 text-xs text-negative">{run.error}</p>}
     </li>
   );
 }
@@ -149,6 +151,7 @@ export function SyncsPage() {
             : 'Loading…'
         }
       />
+      <PullHealthBanner />
       <AutoPullSetting />
       <div className="overflow-hidden rounded-2xl border border-line bg-surface">
         {isLoading ? (

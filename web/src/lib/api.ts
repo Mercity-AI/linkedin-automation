@@ -153,6 +153,14 @@ export interface PostMedia {
   link: { url: string | null; title: string | null; description: string | null; image: string | null } | null;
 }
 
+/** One run of post text: plain, bold, or a link (an @mention, a hashtag, a URL). See server/src/richtext.ts. */
+export interface RichSeg {
+  t: string;
+  href?: string;
+  k?: 'mention' | 'hashtag' | 'link';
+  b?: 1;
+}
+
 export interface Post {
   id: number;
   liId: string;
@@ -161,6 +169,8 @@ export interface Post {
   author: { slug: string | null; name: string | null; title: string | null; avatarUrl: string | null; url: string | null };
   title: string | null;
   text: string | null;
+  /** The text as LinkedIn shows it; null for records without HTML (fall back to text). */
+  rich: RichSeg[] | null;
   postedAt: string | null;
   likes: number | null;
   comments: number | null;
@@ -176,10 +186,19 @@ export interface Post {
   /** On the signed-in teammate's reply list. */
   inList: boolean;
   /** The signed-in teammate's unsent reply to this post. */
-  draft: { body: string; touchType: string } | null;
+  draft: { body: string; touchType: string; /** The connected app that wrote it ("Claude"). */ via: string | null } | null;
   /** The most recent touch logged against this post (what we replied). */
   /** The latest touch logged on this post (a comment, a repost with thoughts, a DM). */
-  lastTouch: { id: number; type: string | null; notes: string | null; by: string | null; at: string; inNotion: number } | null;
+  lastTouch: {
+    id: number;
+    type: string | null;
+    notes: string | null;
+    by: string | null;
+    at: string;
+    inNotion: number;
+    /** The connected app that logged it ("Claude"), or null if logged in Pulse. */
+    via: string | null;
+  } | null;
   contact: {
     id: number;
     slug: string;
@@ -211,7 +230,8 @@ export interface SyncRun {
   id: number;
   kind: 'posts' | 'profile';
   status: 'running' | 'ready' | 'failed';
-  snapshotId: string;
+  /** Null when Bright Data refused to start the job. */
+  snapshotId: string | null;
   startDate: string | null;
   endDate: string | null;
   createdAt: string;
@@ -277,6 +297,37 @@ export interface Activity {
   postUrl: string | null;
   source: 'pulse' | 'notion';
   notionUrl: string | null;
+  /** The connected app that logged it ("Claude"), or null if logged in Pulse or Notion. */
+  via: string | null;
+}
+
+export interface PullHealth {
+  ok: boolean;
+  /** The latest pull failed to start or failed at Bright Data. */
+  failing: boolean;
+  /** Automatic pulls are on but nothing has succeeded for well over one period. */
+  stale: boolean;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  failuresSinceSuccess: number;
+  error: string | null;
+}
+
+/** An app connected to Pulse through the MCP: an OAuth grant (Claude connector) or a personal token. */
+export interface Connection {
+  id: number;
+  kind: 'oauth' | 'token';
+  name: string;
+  clientName: string | null;
+  tokenHint: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  touches: number;
+}
+
+export interface ConsentRequest {
+  app: { name: string; clientName: string | null; uri: string | null; redirectHost: string };
+  user: { name: string; email: string };
 }
 
 export interface BrainEntry {

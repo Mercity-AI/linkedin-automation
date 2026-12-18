@@ -23,7 +23,8 @@ Sign in as `pranav@mercity.io`. The first password is `ADMIN_PASSWORD` in `.env`
 | Feed | Posts from people assigned to you by default; switch to reposts, everyone, a reply status or one person. "Add to list" saves a post for later; "Write reply" drafts your reply |
 | Reply list | Your own list of posts to reply to. Done also holds every post you've logged a reply on, so you can edit or delete it |
 | People | The CRM: filter by owner, tier, persona, LinkedIn connection and status (including Pulled / Not pulled), assign owners (one at a time or in bulk), pull posts |
-| Pulls | Every Bright Data request with per-person results, plus the automatic pull schedule |
+| Pulls | Every Bright Data request with per-person results (including ones Bright Data refused), plus the automatic pull schedule. If pulls fail or stop, Overview, Feed and Pulls show a warning with the reason |
+| Connections | Add Pulse to Claude (or any MCP client), see the apps connected as you, make personal tokens |
 | Brain | Admins only. **Knowledge**: positioning, tone and talking points for reply drafting. **Pull rules**: who gets pulled, plus who is assigned to each company. **Sync & schedule**: Notion sync, automatic pulls, the last pull, and Bright Data credits remaining |
 | Team | Admins only: add teammates, generate and reset passwords, deactivate |
 
@@ -82,6 +83,16 @@ What testing showed (October 2026):
   - **Repost with commentary**: Bright Data's `post_type=repost`. It shows their comment above the quoted original.
 - Occasionally a single post is behind LinkedIn's sign-in wall. The pull notes say so.
 - Shared LinkedIn articles come back as plain posts. Pulse spots them by their `article-cover_image` cover and shows an article card with the article's title.
+- **Text comes from `post_text_html`**, not `post_text`: the plain field flattens every line break, while the HTML keeps paragraphs, bullets, bold, @mentions, hashtags and links. `server/src/richtext.ts` parses it into safe segments (no HTML reaches the browser). The quoted post inside a repost and comments only come flattened. Stored posts are re-read from their raw record once whenever the reading changes (`POST_FORMAT_VERSION` in `sync.ts`).
+- A post on someone's feed whose author is someone else is a **repost**, even when that post is itself a quote of a third post (it then shows the quoted post inside).
+
+## Claude and other MCP clients
+
+Pulse is an MCP server at `/mcp` (Streamable HTTP, stateless). Add it in Claude under **Settings → Connectors → Add custom connector** with `https://<your Pulse>/mcp`; Claude signs in through Pulse (OAuth 2.1 with dynamic client registration and PKCE) and acts as you. For Claude Code: `claude mcp add --transport http pulse https://<your Pulse>/mcp`, then `/mcp` to sign in, or make a personal token on the Connections page and pass it with `--header "Authorization: Bearer …"`.
+
+The tools cover the whole app: status (pull health, schedules, Notion sync, Bright Data credit), posts, people, companies, touches, drafts, the reply list, pulls, settings, the team and the Brain. Each tool calls the REST API over loopback with the caller's token, so permissions, pull rules and Notion syncing behave exactly as in the web app. Replies, touches and drafts made through a connected app record its name (`via`) and show a "via Claude" badge in Pulse; it's never written into the text or into Notion.
+
+Tokens also work on the REST API (`Authorization: Bearer …`). OAuth access tokens last an hour (refresh tokens 90 days, rotated on use); personal tokens last until revoked. Disconnect either from the Connections page.
 
 ## Config (`.env`)
 
@@ -96,6 +107,7 @@ What testing showed (October 2026):
 | `NOTION_TOKEN` | Notion internal connection secret (`ntn_…`) |
 | `NOTION_ABM_PAGE_ID` | The ABM CRM page the connection is shared with |
 | `COOKIE_SECURE` | Set `false` if serving production over plain HTTP |
+| `PUBLIC_URL` | The public origin (`https://pulse.mercity.ai`). Required in production for Claude connectors: OAuth names itself with it |
 
 ## Production
 
@@ -108,5 +120,8 @@ npm run build && npm start   # serves the built app and the API from API_PORT
 - `server/src/db.ts`: schema and migrations (users, sessions, contacts, posts, sync_runs, settings)
 - `server/src/sync.ts`: Bright Data jobs, the poller (resumes after restarts), ingest, and automatic pulls
 - `server/src/pulls.ts`: who gets pulled (company settings and the pull rules), used by every pull
+- `server/src/richtext.ts`: LinkedIn post HTML to text and segments
+- `server/src/oauth.ts`: connected apps (OAuth clients, codes, tokens, personal tokens) and the consent and Connections APIs
+- `server/src/mcp.ts`: the MCP server and its tools
 - `server/src/api/*`: REST routes
 - `web/src/pages/*`: one file per screen; `web/src/components/PostCard.tsx` renders posts, reposts and media

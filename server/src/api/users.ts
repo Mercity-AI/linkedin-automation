@@ -8,11 +8,15 @@ import {
   hashPassword,
   publicUser,
   requireAdmin,
+  requireSession,
   revokeSessions,
   type User,
 } from '../auth.ts';
 
 export const usersRouter = Router();
+
+// Connected apps can list the team (owner pickers, the MCP) but never add, change or reset anyone.
+usersRouter.use((req, res, next) => (req.method === 'GET' ? next() : requireSession(req, res, next)));
 
 // Everyone signed in can see the team (for owner pickers); only admins change it.
 usersRouter.get('/', (_req, res) => {
