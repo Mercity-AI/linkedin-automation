@@ -61,7 +61,7 @@ function QueueRow({ post }: { post: Post }) {
             {who}
           </Link>
           <span className="shrink-0 text-ink-3">
-            {post.article ? 'shared an article' : post.kind === 'post' ? 'posted' : 'reposted'} · {fmtWhen(post.postedAt)}
+            {post.article ? 'shared an article' : post.kind === 'quote' ? 'reposted with a comment' : post.kind === 'post' ? 'posted' : 'reposted'} · {fmtWhen(post.postedAt)}
           </span>
         </div>
         <p className="mt-0.5 line-clamp-2 text-[13px] leading-relaxed text-ink-2">{snippet}</p>
@@ -192,7 +192,7 @@ export function OverviewPage() {
         <div className="flex items-baseline justify-between px-5 pb-1 pt-5">
           <div>
             <h2 className="text-sm font-semibold">Your queue</h2>
-            <p className="text-[13px] text-ink-3">Newest posts (not reposts) from people assigned to you that still need a reply.</p>
+            <p className="text-[13px] text-ink-3">Newest posts from people assigned to you that still need a reply, including reposts they added a comment to.</p>
           </div>
           {!!k?.openMine && (
             <Link to="/feed?status=open" className="shrink-0 text-[13px] font-medium text-accent hover:underline">

@@ -117,8 +117,9 @@ postsRouter.get('/', (req, res) => {
     where.push('c.eff_owner_id = @owner');
     params.owner = Number(q.owner);
   }
-  if (q.kind === 'post') where.push("p.kind = 'post'");
-  else if (q.kind === 'repost') where.push("p.kind IN ('repost','quote')");
+  // 'post': their own words, so posts and quotes (a repost with their comment on top). 'repost': plain reposts.
+  if (q.kind === 'post') where.push("p.kind IN ('post','quote')");
+  else if (q.kind === 'repost') where.push("p.kind = 'repost'");
   if (q.status && ['open', 'replied', 'skipped'].includes(String(q.status))) {
     where.push('p.status = @status');
     params.status = String(q.status);

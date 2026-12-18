@@ -19,7 +19,7 @@ Sign in as `pranav@mercity.io`. The first password is `ADMIN_PASSWORD` in `.env`
 
 | Page | What it's for |
 | --- | --- |
-| Overview | Your reply queue (original posts from your people that need a reply), posts this week, 30-day activity, most active people |
+| Overview | Your reply queue (posts from your people that need a reply, including reposts they commented on), posts this week, 30-day activity, most active people |
 | Feed | Posts from people assigned to you by default; switch to reposts, everyone, a reply status or one person. "Add to list" saves a post for later; "Write reply" drafts your reply |
 | Reply list | Your own list of posts to reply to. Done also holds every post you've logged a reply on, so you can edit or delete it |
 | People | The CRM: filter by owner, tier, persona, LinkedIn connection and status (including Pulled / Not pulled), assign owners (one at a time or in bulk), pull posts |
@@ -80,7 +80,7 @@ What testing showed (October 2026):
 - A pull takes 1–3 minutes. Several people go into one Bright Data job.
 - Reposts come in two shapes, and Pulse labels both:
   - **Repost**: a plain reshare. It shows the original author's post under "X reposted this".
-  - **Repost with commentary**: Bright Data's `post_type=repost`. It shows their comment above the quoted original.
+  - **Repost with commentary** (`quote`): Bright Data's `post_type=repost`. It shows their comment above the quoted original. Since these are in their own words, they count as posts: they're under Posts in the Feed and in the reply queue, while Reposts holds only plain reshares.
 - Occasionally a single post is behind LinkedIn's sign-in wall. The pull notes say so.
 - Shared LinkedIn articles come back as plain posts. Pulse spots them by their `article-cover_image` cover and shows an article card with the article's title.
 - **Text comes from `post_text_html`**, not `post_text`: the plain field flattens every line break, while the HTML keeps paragraphs, bullets, bold, @mentions, hashtags and links. `server/src/richtext.ts` parses it into safe segments (no HTML reaches the browser). The quoted post inside a repost and comments only come flattened. Stored posts are re-read from their raw record once whenever the reading changes (`POST_FORMAT_VERSION` in `sync.ts`).

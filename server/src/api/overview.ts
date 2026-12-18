@@ -16,8 +16,8 @@ overviewRouter.get('/', (req, res) => {
   const mine = one('SELECT COUNT(*) n FROM people WHERE eff_owner_id = ?', me);
   const week = one('SELECT COUNT(*) n FROM posts WHERE posted_at >= ?', isoDaysAgo(7));
   const prevWeek = one('SELECT COUNT(*) n FROM posts WHERE posted_at >= ? AND posted_at < ?', isoDaysAgo(14), isoDaysAgo(7));
-  // Needs your reply: original posts (not reposts) from people assigned to you, still open.
-  const NEEDS_REPLY = "c.eff_owner_id = @me AND p.status = 'open' AND p.kind = 'post'";
+  // Needs your reply: posts in their own words (posts, and reposts with their comment) from people assigned to you, still open.
+  const NEEDS_REPLY = "c.eff_owner_id = @me AND p.status = 'open' AND p.kind IN ('post','quote')";
   const openMine = (db.prepare(`SELECT COUNT(*) n FROM posts p JOIN people c ON c.id = p.contact_id WHERE ${NEEDS_REPLY}`).get({ me }) as { n: number }).n;
   const openMineWeek = (
     db
@@ -32,7 +32,7 @@ overviewRouter.get('/', (req, res) => {
   const daily = db
     .prepare(
       `SELECT substr(posted_at, 1, 10) AS d,
-              SUM(kind = 'post') AS posts, SUM(kind != 'post') AS reposts
+              SUM(kind IN ('post','quote')) AS posts, SUM(kind = 'repost') AS reposts
        FROM posts WHERE posted_at >= ? GROUP BY d`,
     )
     .all(since.toISOString()) as { d: string; posts: number; reposts: number }[];

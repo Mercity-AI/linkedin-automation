@@ -153,7 +153,7 @@ const INSTRUCTIONS = `Pulse is the team's LinkedIn tracker for its ABM outreach.
 
 How to work with it:
 - Start with get_status when asked what's going on: pulls, problems, what needs a reply.
-- "Needs a reply" means open posts from people assigned to the signed-in teammate. list_posts defaults to those people's original posts; pass kind:'all' to include reposts.
+- "Needs a reply" means open posts from people assigned to the signed-in teammate. list_posts defaults to those people's posts in their own words (posts, and reposts they commented on); pass kind:'all' to include plain reposts.
 - Pulse cannot post on LinkedIn. To reply: draft the text (read get_brain first for the team's positioning and tone), let the teammate post it on LinkedIn, then record it with log_reply. save_draft puts a draft in Pulse for them to copy instead.
 - Everything you log or draft is labelled in Pulse as coming from this app, and touches go to Notion within about 20 seconds.
 - start_pull and add_people make Bright Data requests that cost money. Ask before using them.`;
@@ -270,10 +270,10 @@ export function buildMcpServer(token: string) {
     {
       title: 'List posts',
       description:
-        "Posts and reposts from tracked people, newest first. Defaults to original posts from people assigned to you; kind:'all' adds reposts. Filter by status ('open' = needs a reply), person, date or text.",
+        "Posts and reposts from tracked people, newest first. Defaults to posts in their own words (including reposts they commented on) from people assigned to you; kind:'all' adds plain reposts. Filter by status ('open' = needs a reply), person, date or text.",
       inputSchema: {
         owner: z.union([z.string(), z.number()]).optional().describe(`Whose people: ${OWNER_HELP}`),
-        kind: z.enum(['post', 'repost', 'all']).default('post').describe("'post': their own posts. 'repost': reposts and quotes. 'all': both."),
+        kind: z.enum(['post', 'repost', 'all']).default('post').describe("'post': their own posts and reposts with their comment (quotes). 'repost': plain reposts of someone else's post. 'all': both."),
         status: z.enum(['open', 'replied', 'skipped', 'any']).default('any'),
         personId: z.number().int().optional(),
         since: z.string().optional().describe('Only posts on or after this date (YYYY-MM-DD).'),

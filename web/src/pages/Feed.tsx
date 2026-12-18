@@ -21,7 +21,7 @@ const STATUS = [
 
 export function FeedPage() {
   const [q, setQ] = useParamState('q', '');
-  // By default: original posts from the people assigned to you.
+  // By default: posts in their own words (posts, and reposts with their comment) from the people assigned to you.
   const [kind, setKind] = useParamState<'all' | 'post' | 'repost'>('kind', 'post');
   const [owner, setOwner] = useParamState('owner', 'me');
   const [status, setStatus] = useParamState('status', 'all');

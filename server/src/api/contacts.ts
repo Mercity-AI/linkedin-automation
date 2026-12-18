@@ -14,7 +14,7 @@ const CONTACT_SELECT = `
   SELECT c.*, u.name AS owner_name, ao.name AS a_owner_name,
     (SELECT COUNT(*) FROM posts p WHERE p.contact_id = c.id) AS posts_total,
     (SELECT COUNT(*) FROM posts p WHERE p.contact_id = c.id AND p.posted_at >= @since) AS posts_recent,
-    (SELECT COUNT(*) FROM posts p WHERE p.contact_id = c.id AND p.kind != 'post') AS reposts_total,
+    (SELECT COUNT(*) FROM posts p WHERE p.contact_id = c.id AND p.kind = 'repost') AS reposts_total,
     (SELECT COUNT(*) FROM posts p WHERE p.contact_id = c.id AND p.status = 'open') AS posts_open,
     (SELECT MAX(p.posted_at) FROM posts p WHERE p.contact_id = c.id) AS last_post_at,
     (SELECT GROUP_CONCAT(DISTINCT r.kind) FROM sync_run_contacts rc JOIN sync_runs r ON r.id = rc.run_id
